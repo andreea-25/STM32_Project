@@ -130,6 +130,11 @@ int Random(int min, int max, unsigned int *copy);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+volatile int ultimOk = 0;
+volatile int ultimSoldSursa = 0;
+volatile int ultimSoldDestinatie = 0;
+//solduri sursa/destinatie si status tranzactie global var
+
 void Log_Write(char *msg)
 {
 	if(osMutexAcquire(mutexUartHandle, osWaitForever)==osOK)
@@ -197,10 +202,16 @@ void Bancomat(int id)
 			sold[sursa] -=suma;
 			sold[destinatie] +=suma;
 			ok=1;
+			ultimOk = ok;
 		}
 
 		LedCont(sursa, GPIO_PIN_RESET);
 		LedCont(destinatie, GPIO_PIN_RESET);
+
+		ultimOk = ok;
+		ultimSoldSursa = sold[sursa];
+		ultimSoldDestinatie = sold[destinatie];//incarca in var globale schimbarile
+
 		osMutexRelease(MutexCont(aldoilea));
 		osMutexRelease(MutexCont(primul));
 
@@ -530,10 +541,39 @@ void StartAudit(void *argument)
 {
   /* USER CODE BEGIN StartAudit */
   /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
-  }
+	for(;;)
+	  { //Buton audit handler cu debounce
+	    if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+	    {
+	    	osDelay(50);
+	      if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+	      {
+	    	  osDelay(950); // asteapta 950ms+50 de debounce, ok=1=>nu avem transf in progress
+	    	  int t0 = osKernelGetTickCount();
+	    	  char msg[100];
+	    	  	      	  if(ultimOk==1)
+	    	  	      	  {
+	    	                    int audit=ultimSoldSursa+ultimSoldDestinatie;
+	    	                    int delay = osKernelGetTickCount() - t0;
+	    	                    snprintf(msg, sizeof(msg), "AUDIT %s %d INTARZIERE %dMS\r\n",
+	    	                             ultimOk ? "OK" : "FAIL", audit, delay);
+	    	                    HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), 100);
+	    	  	      	  }
+	    	  	      	  else
+	    	  	      	  {
+
+	    	  	      		snprintf(msg, sizeof(msg), "EROARE AUDIT:TRANSFER INCOMPLET");
+	    	  	      		HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), 100);
+	    	  	      		HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_SET);
+	    	  	      	  }
+
+	        while (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+	          osDelay(10);
+	      }
+	    }
+	    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
+	    osDelay(10);
+	  }
   /* USER CODE END StartAudit */
 }
 
