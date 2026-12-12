@@ -133,7 +133,7 @@ int Random(int min, int max, unsigned int *copy);
 volatile int ultimOk = 0;
 volatile int ultimSoldSursa = 0;
 volatile int ultimSoldDestinatie = 0;
-//solduri sursa/destinatie si status tranzactie global var
+
 
 void Log_Write(char *msg)
 {
@@ -210,7 +210,7 @@ void Bancomat(int id)
 
 		ultimOk = ok;
 		ultimSoldSursa = sold[sursa];
-		ultimSoldDestinatie = sold[destinatie];//incarca in var globale schimbarile
+		ultimSoldDestinatie = sold[destinatie];
 
 		osMutexRelease(MutexCont(aldoilea));
 		osMutexRelease(MutexCont(primul));
@@ -543,13 +543,13 @@ void StartAudit(void *argument)
   /* USER CODE BEGIN StartAudit */
   /* Infinite loop */
 	for(;;)
-	  { //Buton audit handler cu debounce
+	  {
 	    if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
 	    {
 	    	osDelay(50);
 	      if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
 	      {
-	    	  osDelay(950); // asteapta 950ms+50 de debounce
+	    	  osDelay(950);
 	    	  int t0 = osKernelGetTickCount();
 
 	    	  osMutexAcquire(MutexCont(0), 1000);
