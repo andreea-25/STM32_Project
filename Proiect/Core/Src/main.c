@@ -17,14 +17,15 @@
   */
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
+#include <lcd_i2c.h>
 #include "main.h"
 #include "cmsis_os.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "stdlib.h";
+#include "stdlib.h"
 #include "stdio.h"
-#include "string.h";
+#include "string.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -43,6 +44,8 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+I2C_HandleTypeDef hi2c1;
+
 UART_HandleTypeDef huart2;
 
 /* Definitions for defaultTask */
@@ -105,6 +108,11 @@ osMutexId_t mutexUartHandle;
 const osMutexAttr_t mutexUart_attributes = {
   .name = "mutexUart"
 };
+/* Definitions for mutexLcd */
+osMutexId_t mutexLcdHandle;
+const osMutexAttr_t mutexLcd_attributes = {
+  .name = "mutexLcd"
+};
 /* USER CODE BEGIN PV */
 int32_t sold[3]={1000, 1000, 1000};
 uint8_t stresMode=0;
@@ -114,6 +122,7 @@ uint8_t stresMode=0;
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART2_UART_Init(void);
+static void MX_I2C1_Init(void);
 void StartDefaultTask(void *argument);
 void StartBancomat1(void *argument);
 void StartBancomat2(void *argument);
@@ -126,6 +135,7 @@ osMutexId_t MutexCont(int cont);
 void LedCont(int cont, GPIO_PinState stare);
 void Bancomat(int id);
 int Random(int min, int max, unsigned int *copy);
+void LCD_ScrieRand(int rand,char *text);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -209,6 +219,19 @@ void Bancomat(int id)
 		Log_Write(mesaj);
 	}
 }
+
+void LCD_ScrieRand(int rand, char* text)
+{
+	char linie[17];
+	snprintf(linie, sizeof(linie),"%-16s",text);
+
+	if(osMutexAcquire(mutexLcdHandle, osWaitForever)==osOK)
+	{
+		LCD_SetCursor(rand,0);
+		LCD_Print(linie);
+		osMutexRelease(mutexLcdHandle);
+	}
+}
 /* USER CODE END 0 */
 
 /**
@@ -241,8 +264,9 @@ int main(void)
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_USART2_UART_Init();
+  MX_I2C1_Init();
   /* USER CODE BEGIN 2 */
-
+  LCD_Init(&hi2c1);
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -259,6 +283,9 @@ int main(void)
 
   /* creation of mutexUart */
   mutexUartHandle = osMutexNew(&mutexUart_attributes);
+
+  /* creation of mutexLcd */
+  mutexLcdHandle = osMutexNew(&mutexLcd_attributes);
 
   /* USER CODE BEGIN RTOS_MUTEX */
   /* add mutexes, ... */
@@ -367,6 +394,40 @@ void SystemClock_Config(void)
 }
 
 /**
+  * @brief I2C1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_I2C1_Init(void)
+{
+
+  /* USER CODE BEGIN I2C1_Init 0 */
+
+  /* USER CODE END I2C1_Init 0 */
+
+  /* USER CODE BEGIN I2C1_Init 1 */
+
+  /* USER CODE END I2C1_Init 1 */
+  hi2c1.Instance = I2C1;
+  hi2c1.Init.ClockSpeed = 100000;
+  hi2c1.Init.DutyCycle = I2C_DUTYCYCLE_2;
+  hi2c1.Init.OwnAddress1 = 0;
+  hi2c1.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
+  hi2c1.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
+  hi2c1.Init.OwnAddress2 = 0;
+  hi2c1.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
+  hi2c1.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
+  if (HAL_I2C_Init(&hi2c1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN I2C1_Init 2 */
+
+  /* USER CODE END I2C1_Init 2 */
+
+}
+
+/**
   * @brief USART2 Initialization Function
   * @param None
   * @retval None
@@ -468,6 +529,8 @@ static void MX_GPIO_Init(void)
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN 5 */
+	 LCD_ScrieRand(0, "BANCOMAT 1");
+	 LCD_ScrieRand(1, "BANCOMAT 2");
   /* Infinite loop */
   for(;;)
   {
@@ -475,7 +538,7 @@ void StartDefaultTask(void *argument)
 	 HAL_GPIO_WritePin(GPIOA, GPIO_PIN_8, GPIO_PIN_SET);
 	 HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_SET);
 	 Log_Write("TEST DEFAULT \r\n"); */
-    osDelay(1);
+    osDelay(1000);
   }
   /* USER CODE END 5 */
 }
@@ -494,7 +557,7 @@ void StartBancomat1(void *argument)
   for(;;)
   {
 
-	  Bancomat(1);
+	  //Bancomat(1);
     osDelay(300);
   }
   /* USER CODE END StartBancomat1 */
@@ -513,7 +576,7 @@ void StartBancomat2(void *argument)
   /* Infinite loop */
   for(;;)
   {
-	Bancomat(2);
+	//Bancomat(2);
     osDelay(1);
   }
   /* USER CODE END StartBancomat2 */
