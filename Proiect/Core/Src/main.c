@@ -17,7 +17,6 @@
   */
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
-#include <lcd_i2c.h>
 #include "main.h"
 #include "cmsis_os.h"
 
@@ -136,6 +135,8 @@ void LedCont(int cont, GPIO_PinState stare);
 void Bancomat(int id);
 int Random(int min, int max, unsigned int *copy);
 void LCD_ScrieRand(int rand,char *text);
+int Citire_Tastatura(int nr);
+
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -231,6 +232,45 @@ void LCD_ScrieRand(int rand, char* text)
 		LCD_Print(linie);
 		osMutexRelease(mutexLcdHandle);
 	}
+}
+int Citire_Tastatura(int nr)
+{
+	const int rand1[4]={GPIO_PIN_0, GPIO_PIN_1,GPIO_PIN_2, GPIO_PIN_3};
+	const int col1[4]={GPIO_PIN_4, GPIO_PIN_5, GPIO_PIN_6,GPIO_PIN_7};
+	const rand2[4]={GPIO_PIN_12, GPIO_PIN_13,GPIO_PIN_14, GPIO_PIN_15};
+	const col2[4]={GPIO_PIN_8,GPIO_PIN_9, GPIO_PIN_10,GPIO_PIN_11};
+
+	GPIO_TypeDef *portRand;
+	GPIO_TypeDef *portCol;
+	const int *pinRand;
+	const int *pinCol;
+
+	if(nr==1)
+	{
+		portRand=GPIOC; pinRand=rand1;
+		portCol=GPIOC; pinCol=col1;
+	}
+	else
+	{
+		portRand=GPIOB;pinRand=rand2;
+		portCol=GPIOC;pinCol=col2;
+	}
+
+	for(int r=0;r<4;r++)
+	{
+		HAL_GPIO_WritePin(portRand, pinRand[r], GPIO_PIN_RESET);
+		for (int i=0;i<100;i++);
+		for(int c=0;c<4;c++)
+		{
+			if(HAL_GPIO_ReadPin(portCol, pinCol[c])==GPIO_PIN_RESET)
+			{
+				HAL_GPIO_WritePin(portRand, pinRand[r], GPIO_PIN_SET);
+				return r*4 +c +1;
+			}
+		}
+		HAL_GPIO_WritePin(portRand, pinRand[r], GPIO_PIN_SET);
+	}
+	return 0;
 }
 /* USER CODE END 0 */
 
@@ -479,7 +519,13 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0|GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_3, GPIO_PIN_SET);
+
+  /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOA, LD2_Pin|GPIO_PIN_8|GPIO_PIN_9|GPIO_PIN_10, GPIO_PIN_RESET);
+
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12|GPIO_PIN_13|GPIO_PIN_14|GPIO_PIN_15, GPIO_PIN_SET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_RESET);
@@ -490,6 +536,13 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(B1_GPIO_Port, &GPIO_InitStruct);
 
+  /*Configure GPIO pins : PC0 PC1 PC2 PC3 */
+  GPIO_InitStruct.Pin = GPIO_PIN_0|GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_3;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+
   /*Configure GPIO pins : LD2_Pin PA8 PA9 PA10 */
   GPIO_InitStruct.Pin = LD2_Pin|GPIO_PIN_8|GPIO_PIN_9|GPIO_PIN_10;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
@@ -497,10 +550,25 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
+  /*Configure GPIO pins : PC4 PC5 PC6 PC7
+                           PC8 PC10 PC11 */
+  GPIO_InitStruct.Pin = GPIO_PIN_4|GPIO_PIN_5|GPIO_PIN_6|GPIO_PIN_7
+                          |GPIO_PIN_8|GPIO_PIN_10|GPIO_PIN_11;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : PB12 PB13 PB14 PB15 */
+  GPIO_InitStruct.Pin = GPIO_PIN_12|GPIO_PIN_13|GPIO_PIN_14|GPIO_PIN_15;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
   /*Configure GPIO pin : PC9 */
   GPIO_InitStruct.Pin = GPIO_PIN_9;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
 
   /*Configure GPIO pin : PB5 */
@@ -529,17 +597,34 @@ static void MX_GPIO_Init(void)
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN 5 */
-	 LCD_ScrieRand(0, "BANCOMAT 1");
-	 LCD_ScrieRand(1, "BANCOMAT 2");
-  /* Infinite loop */
-  for(;;)
-  {
-	 /*HAL_GPIO_WritePin(GPIOA, GPIO_PIN_9, GPIO_PIN_SET);
-	 HAL_GPIO_WritePin(GPIOA, GPIO_PIN_8, GPIO_PIN_SET);
-	 HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_SET);
-	 Log_Write("TEST DEFAULT \r\n"); */
-    osDelay(1000);
-  }
+	  uint8_t ultima1 = 0, ultima2 = 0;
+	  char mesaj[32];
+
+	  for(;;)
+	  {
+	    uint8_t tasta1 = Citire_Tastatura(1);
+	    uint8_t tasta2 = Citire_Tastatura(2);
+
+	    if (tasta1 != 0 && tasta1 != ultima1)   // apasare noua pe tastatura 1
+	    {
+	      snprintf(mesaj, sizeof(mesaj), "T1: S%d", tasta1);
+	      LCD_ScrieRand(0, mesaj);
+	      Log_Write(mesaj);
+	      Log_Write("\r\n");
+	    }
+
+	    if (tasta2 != 0 && tasta2 != ultima2)   // apasare noua pe tastatura 2
+	    {
+	      snprintf(mesaj, sizeof(mesaj), "T2: S%d", tasta2);
+	      LCD_ScrieRand(1, mesaj);
+	      Log_Write(mesaj);
+	      Log_Write("\r\n");
+	    }
+
+	    ultima1 = tasta1;
+	    ultima2 = tasta2;
+	    osDelay(20);
+	  }
   /* USER CODE END 5 */
 }
 
