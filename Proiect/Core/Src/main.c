@@ -610,16 +610,16 @@ void StartAudit(void *argument)
 void StartOperator(void *argument)
 {
   /* USER CODE BEGIN StartOperator */
-	uint8_t cmd;
+	uint8_t comanda;
 	  char msg[100];
   /* Infinite loop */
   for(;;)
   {
 	  Verifica_Buton_Stres();
 
-	  	  if (HAL_UART_Receive(&huart2, &cmd, 1, 10) == HAL_OK)
+	  	  if (HAL_UART_Receive(&huart2, &comanda, 1, 10) == HAL_OK)
 	  	  {
-	  		  if (cmd == 'r')
+	  		  if (comanda == 'r')
 	  		  {
 	  			  uint32_t startTick = osKernelGetTickCount();
 	  			  while ((osKernelGetTickCount() - startTick) < 1000)
@@ -627,8 +627,19 @@ void StartOperator(void *argument)
 	  				  /* lucreaza in continuu pe CPU timp de 1000ms, fara sa faca osDelay */
 	  			  }
 
-	  			  snprintf(msg, sizeof(msg), "RAPORT: A=%ld B=%ld C=%ld\r\n",
-	  					   (long)sold[0], (long)sold[1], (long)sold[2]);
+	  			    osMutexAcquire(mutexContAHandle, osWaitForever);
+	  				osMutexAcquire(mutexContBHandle, osWaitForever);
+	  				osMutexAcquire(mutexContCHandle, osWaitForever);
+
+	  				int32_t a = sold[0];
+	  				int32_t b = sold[1];
+	  				int32_t c = sold[2];
+
+	  				osMutexRelease(mutexContCHandle);
+	  				osMutexRelease(mutexContBHandle);
+	  				osMutexRelease(mutexContAHandle);
+
+	  			  snprintf(msg, sizeof(msg), "RAPORT: A=%ld B=%ld C=%ld\r\n", (long)a, (long)b, (long)c);
 	  			  Log_Write(msg);
 	  		  }
 	  		  else
