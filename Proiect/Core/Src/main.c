@@ -220,6 +220,29 @@ void Bancomat(int id)
 		Log_Write(mesaj);
 	}
 }
+
+
+
+void Verifica_Buton_Stres(void)
+{
+	if (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_9) == GPIO_PIN_SET)
+	{
+		osDelay(30);
+		if (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_9) == GPIO_PIN_SET)
+		{
+			stresMode = !stresMode;
+			if (stresMode)
+				Log_Write("STRES ON\r\n");
+			else
+				Log_Write("STRES OFF\r\n");
+
+			while (HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_9) == GPIO_PIN_SET)
+			{
+				osDelay(10);
+			}
+		}
+	}
+}
 /* USER CODE END 0 */
 
 /**
@@ -587,10 +610,34 @@ void StartAudit(void *argument)
 void StartOperator(void *argument)
 {
   /* USER CODE BEGIN StartOperator */
+	uint8_t cmd;
+	  char msg[100];
   /* Infinite loop */
   for(;;)
   {
-    osDelay(1);
+	  Verifica_Buton_Stres();
+
+	  	  if (HAL_UART_Receive(&huart2, &cmd, 1, 10) == HAL_OK)
+	  	  {
+	  		  if (cmd == 'r')
+	  		  {
+	  			  uint32_t startTick = osKernelGetTickCount();
+	  			  while ((osKernelGetTickCount() - startTick) < 1000)
+	  			  {
+	  				  /* lucreaza in continuu pe CPU timp de 1000ms, fara sa faca osDelay */
+	  			  }
+
+	  			  snprintf(msg, sizeof(msg), "RAPORT: A=%ld B=%ld C=%ld\r\n",
+	  					   (long)sold[0], (long)sold[1], (long)sold[2]);
+	  			  Log_Write(msg);
+	  		  }
+	  		  else
+	  		  {
+	  			  Log_Write("COMANDA NECUNOSCUTA\r\n");
+	  		  }
+	  	  }
+
+	  	  osDelay(50);
   }
   /* USER CODE END StartOperator */
 }
