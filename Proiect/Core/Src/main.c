@@ -151,6 +151,11 @@ void AfiseazaMesaj(int id, char *text);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+volatile int ultimOk = 0;
+volatile int ultimSoldSursa = 0;
+volatile int ultimSoldDestinatie = 0;
+//solduri sursa/destinatie si status tranzactie global var
+
 void Log_Write(char *msg)
 {
 	if(osMutexAcquire(mutexUartHandle, osWaitForever)==osOK)
@@ -811,15 +816,53 @@ void StartBancomat2(void *argument)
 * @param argument: Not used
 * @retval None
 */
+#define TOTAL_INITIAL 3000
 /* USER CODE END Header_StartAudit */
 void StartAudit(void *argument)
 {
   /* USER CODE BEGIN StartAudit */
   /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
-  }
+for(;;)
+	  { //Buton audit handler cu debounce
+	    if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+	    {
+	    	osDelay(50);
+	      if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+	      {
+	    	  osDelay(950); // asteapta 950ms+50 de debounce
+	    	  int t0 = osKernelGetTickCount();
+
+	    	  osMutexAcquire(MutexCont(0), 1000);
+	    	  osMutexAcquire(MutexCont(1), 1000);
+	    	  osMutexAcquire(MutexCont(2), 1000);
+
+	    	  int delay = osKernelGetTickCount() - t0;
+	    	  int total=sold[0]+sold[1]+sold[2];
+
+	    	  osMutexRelease(MutexCont(0));
+	    	  osMutexRelease(MutexCont(1));
+	    	  osMutexRelease(MutexCont(2));
+
+	    	  char msg[100];
+	    	  if (total == TOTAL_INITIAL)
+	    	  	  {
+	    	      	  snprintf(msg, sizeof(msg), "AUDIT OK %d INTARZIERE %luMS\r\n",total, (unsigned long)delay);
+	    	      }
+	    	  else
+	    	  	  {
+	    		  	  snprintf(msg, sizeof(msg), "AUDIT FAIL %d INTARZIERE %luMS\r\n",total, (unsigned long)delay);
+	    		  	  HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_SET);
+	    	  	  }
+
+	    	  HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), 100);
+
+	        while (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+	          osDelay(10);
+	      }
+	    }
+	    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
+	    osDelay(10);
+	  }
   /* USER CODE END StartAudit */
 }
 
