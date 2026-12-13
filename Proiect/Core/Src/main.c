@@ -34,7 +34,12 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define TASTA_OK 11
+#define TASTA_ANULARE 12
+#define TASTA_CONT_A 13
+#define TASTA_CONT_B 14
+#define TASTA_CONT_C 15
+#define TASTA_STERGE 16
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -115,6 +120,7 @@ const osMutexAttr_t mutexLcd_attributes = {
 /* USER CODE BEGIN PV */
 int32_t sold[3]={1000, 1000, 1000};
 uint8_t stresMode=0;
+const int pin[3]={1111,2222,3333};
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -136,7 +142,11 @@ void Bancomat(int id);
 int Random(int min, int max, unsigned int *copy);
 void LCD_ScrieRand(int rand,char *text);
 int Citire_Tastatura(int nr);
-
+int TastaCifra(int tasta);
+int AsteaptaTasta(int id);
+int AlegeCont(int id);
+int CitesteNumar(int id, char *text);
+void AfiseazaMesaj(int id, char *text);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -180,44 +190,110 @@ void Bancomat(int id)
 	unsigned int copy=id;
 	char mesaj[100];
 
+
+
 	for(;;)
 	{
-		uint32_t asteptare;
-		if (stresMode)
-			asteptare= Random(5,20,&copy);
-		else
-			asteptare=Random(500,2000,&copy);
-		osDelay(asteptare);
-
-		int sursa=Random(0,2,&copy);
-		int destinatie= (sursa +Random(1,2,&copy))%3;
-		int suma = Random(10,350, &copy);
-
-		int primul= (sursa< destinatie)? sursa:destinatie;
-		int aldoilea=(sursa <destinatie)? destinatie: sursa;
-		osMutexAcquire(MutexCont(primul), osWaitForever);
-		osMutexAcquire(MutexCont(aldoilea),osWaitForever);
-
-		LedCont(sursa, GPIO_PIN_SET);
-		LedCont(destinatie, GPIO_PIN_SET);
-
-		int ok=0;
-		if(sold[sursa] >= suma)
+		int cont=AlegeCont(id);
+		int pinIntrodus=CitesteNumar(id,"PIN");
+		if(pinIntrodus==-1)
 		{
-			osDelay(100);
-			sold[sursa] -=suma;
-			sold[destinatie] +=suma;
-			ok=1;
+			AfiseazaMesaj(id,"ANULAT");
+			continue;
+		}
+		if(pinIntrodus!=pin[cont])
+		{
+			AfiseazaMesaj(id,"PIN GRESIT");
+			continue;
 		}
 
-		LedCont(sursa, GPIO_PIN_RESET);
-		LedCont(destinatie, GPIO_PIN_RESET);
-		osMutexRelease(MutexCont(aldoilea));
-		osMutexRelease(MutexCont(primul));
+		int sumaMax;
+		for(;;)
+		{
+			sumaMax=CitesteNumar(id, "MAX");
+			if(sumaMax==-1)
+				break;
+			osMutexAcquire(MutexCont(cont), osWaitForever);
+			int soldCurent=sold[cont];
+			osMutexRelease(MutexCont(cont));
 
-		snprintf(mesaj, sizeof(mesaj), "BANCOMAT%d: %c%c %d LEI %s\r\n",
-		                 id, 'A' + sursa, 'A' + destinatie, suma, ok ? "OK" : "REFUZAT");
+			if(sumaMax<10)
+				AfiseazaMesaj(id,"MINIM 10");
+			else if(sumaMax > soldCurent)
+				AfiseazaMesaj(id,"PREA MULT");
+			else
+				break;
+		}
+
+		if(sumaMax == -1)
+		{
+			AfiseazaMesaj(id, "ANULAT");
+			continue;
+		}
+
+		snprintf(mesaj, sizeof(mesaj), "B%d: CONT %c MAX %d\r\n", id,'A'+cont,sumaMax);
 		Log_Write(mesaj);
+		AfiseazaMesaj(id,"SESIUNE OK");
+
+		int buget=sumaMax;
+		int refuzat=0;
+
+		while(buget>=10)
+		{
+			snprintf(mesaj, sizeof(mesaj),"B%d: %c REST %d", id, 'A'+cont,buget);
+
+			int asteptare;
+			if(stresMode)
+				asteptare=Random(5,20,&copy);
+			else
+				asteptare=Random(500,2000,&copy);
+			osDelay(asteptare);
+
+			int sursa=cont;
+			int destinatie=(sursa +Random(1,2,&copy))%3;
+			int limita= (buget<350)? buget:350;
+			int suma= Random(10,limita,&copy);
+
+			int primul =(sursa<destinatie)? sursa :destinatie;
+			int aldoilea= (sursa<destinatie )? destinatie: sursa;
+			osMutexAcquire(MutexCont(primul), osWaitForever);
+			osMutexAcquire(MutexCont(aldoilea), osWaitForever);
+
+			LedCont(sursa,GPIO_PIN_SET);
+			LedCont(destinatie, GPIO_PIN_SET);
+
+			int ok=0;
+			if(sold[sursa]>=suma)
+			{
+				osDelay(100);
+				sold[sursa]-=suma;
+				sold[destinatie]+=suma;
+				ok=1;
+			}
+
+			LedCont(sursa,GPIO_PIN_RESET);
+			LedCont(destinatie,GPIO_PIN_RESET);
+			osMutexRelease(MutexCont(aldoilea));
+			osMutexRelease(MutexCont(primul));
+
+			snprintf(mesaj, sizeof(mesaj),"BANCOMAT%d: %c%c %d LEI %s\r\n",id, 'A'+sursa, 'A'+destinatie,suma,ok? "OK":"REFUZAT");
+			LCD_ScrieRand(id-1,mesaj);
+			Log_Write(mesaj);
+
+			if(!ok)
+			{
+				refuzat=1;
+				break;
+			}
+			buget-=suma;
+
+
+		}
+		if(refuzat)
+			AfiseazaMesaj(id,"SOLD INSUF");
+		else
+			AfiseazaMesaj(id,"GATA");
+
 	}
 }
 
@@ -271,6 +347,90 @@ int Citire_Tastatura(int nr)
 		HAL_GPIO_WritePin(portRand, pinRand[r], GPIO_PIN_SET);
 	}
 	return 0;
+}
+
+int TastaCifra(int tasta)
+{
+	if(tasta>=1 && tasta<=9)
+		return tasta;
+	else if(tasta==10)
+		return 0;
+	return -1;
+}
+
+int AsteaptaTasta(int id)
+{
+	int tasta=Citire_Tastatura(id);
+	while(tasta==0)
+	{
+		osDelay(20);
+		tasta=Citire_Tastatura(id);
+	}
+	while(Citire_Tastatura(id)!=0)
+	{
+		osDelay(20);
+	}
+	return tasta;
+}
+
+int AlegeCont(int id)
+{
+	char text[17];
+	snprintf(text, sizeof(text),"B%d : ALEGE CONT",id);
+	LCD_ScrieRand(id-1,text);
+	for(;;)
+	{
+		int tasta=AsteaptaTasta(id);
+		if(tasta>=TASTA_CONT_A && tasta<=TASTA_CONT_C)
+			return tasta- TASTA_CONT_A;
+		osDelay(20);
+	}
+}
+
+int CitesteNumar(int id,  char *text)
+{
+    int valoare = 0;
+    int nrCifre = 0;
+    char linie[17];
+
+    for (;;)
+    {
+        if (nrCifre == 0)
+            snprintf(linie, sizeof(linie), "B%d: %s", id, text);             // camp gol
+        else
+            snprintf(linie, sizeof(linie), "B%d: %s %d", id, text, valoare);
+        LCD_ScrieRand(id - 1, linie);
+
+        int tasta = AsteaptaTasta(id);
+        int cifra = TastaCifra(tasta);
+
+        if (cifra >= 0 && nrCifre < 4)
+        {
+            valoare = valoare * 10 + cifra;
+            nrCifre++;
+        }
+        else if (tasta == TASTA_STERGE && nrCifre > 0)
+        {
+            valoare = valoare / 10;
+            nrCifre--;
+        }
+        else if (tasta == TASTA_OK && nrCifre > 0)
+        {
+            return valoare;
+        }
+        else if (tasta == TASTA_ANULARE)
+        {
+            return -1;
+        }
+    }
+}
+
+void AfiseazaMesaj(int id, char *text)
+{
+	char linie[17];
+	snprintf(linie, sizeof(linie), "B%d: %s",id, text);
+	LCD_ScrieRand(id-1, linie);
+	osDelay(1000);
 }
 /* USER CODE END 0 */
 
@@ -597,34 +757,12 @@ static void MX_GPIO_Init(void)
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN 5 */
-	  uint8_t ultima1 = 0, ultima2 = 0;
-	  char mesaj[32];
+    char test[17];
+    for (;;)
+    {
 
-	  for(;;)
-	  {
-	    uint8_t tasta1 = Citire_Tastatura(1);
-	    uint8_t tasta2 = Citire_Tastatura(2);
-
-	    if (tasta1 != 0 && tasta1 != ultima1)   // apasare noua pe tastatura 1
-	    {
-	      snprintf(mesaj, sizeof(mesaj), "T1: S%d", tasta1);
-	      LCD_ScrieRand(0, mesaj);
-	      Log_Write(mesaj);
-	      Log_Write("\r\n");
-	    }
-
-	    if (tasta2 != 0 && tasta2 != ultima2)   // apasare noua pe tastatura 2
-	    {
-	      snprintf(mesaj, sizeof(mesaj), "T2: S%d", tasta2);
-	      LCD_ScrieRand(1, mesaj);
-	      Log_Write(mesaj);
-	      Log_Write("\r\n");
-	    }
-
-	    ultima1 = tasta1;
-	    ultima2 = tasta2;
-	    osDelay(20);
-	  }
+osDelay(1000);
+    }
   /* USER CODE END 5 */
 }
 
@@ -642,8 +780,8 @@ void StartBancomat1(void *argument)
   for(;;)
   {
 
-	  //Bancomat(1);
-    osDelay(300);
+	  Bancomat(1);
+    osDelay(1);
   }
   /* USER CODE END StartBancomat1 */
 }
@@ -661,7 +799,7 @@ void StartBancomat2(void *argument)
   /* Infinite loop */
   for(;;)
   {
-	//Bancomat(2);
+	Bancomat(2);
     osDelay(1);
   }
   /* USER CODE END StartBancomat2 */
