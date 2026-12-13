@@ -437,6 +437,26 @@ void AfiseazaMesaj(int id, char *text)
 	LCD_ScrieRand(id-1, linie);
 	osDelay(1000);
 }
+void Verifica_Buton_Stres(void)
+{
+	if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_10) == GPIO_PIN_SET)
+	{
+		osDelay(30);
+		if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_10) == GPIO_PIN_SET)
+		{
+			stresMode = !stresMode;
+			if (stresMode)
+				Log_Write("STRES ON\r\n");
+			else
+				Log_Write("STRES OFF\r\n");
+
+			while (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_10) == GPIO_PIN_SET)
+			{
+				osDelay(10);
+			}
+		}
+	}
+}
 /* USER CODE END 0 */
 
 /**
@@ -876,11 +896,45 @@ for(;;)
 void StartOperator(void *argument)
 {
   /* USER CODE BEGIN StartOperator */
+  	uint8_t comanda;
+	  char msg[100];
   /* Infinite loop */
   for(;;)
   {
-    osDelay(1);
-  }
+ Verifica_Buton_Stres();
+
+	  	  if (HAL_UART_Receive(&huart2, &comanda, 1, 10) == HAL_OK)
+	  	  {
+	  		  if (comanda == 'r')
+	  		  {
+	  			  uint32_t startTick = osKernelGetTickCount();
+	  			  while ((osKernelGetTickCount() - startTick) < 1000)
+	  			  {
+	  				  /* lucreaza in continuu pe CPU timp de 1000ms, fara sa faca osDelay */
+	  			  }
+
+	  			    osMutexAcquire(mutexContAHandle, osWaitForever);
+	  				osMutexAcquire(mutexContBHandle, osWaitForever);
+	  				osMutexAcquire(mutexContCHandle, osWaitForever);
+
+	  				int32_t a = sold[0];
+	  				int32_t b = sold[1];
+	  				int32_t c = sold[2];
+
+	  				osMutexRelease(mutexContCHandle);
+	  				osMutexRelease(mutexContBHandle);
+	  				osMutexRelease(mutexContAHandle);
+
+	  			  snprintf(msg, sizeof(msg), "RAPORT: A=%ld B=%ld C=%ld\r\n", (long)a, (long)b, (long)c);
+	  			  Log_Write(msg);
+	  		  }
+	  		  else
+	  		  {
+	  			  Log_Write("COMANDA NECUNOSCUTA\r\n");
+	  		  }
+	  	  }
+
+	  	  osDelay(50);  }
   /* USER CODE END StartOperator */
 }
 
