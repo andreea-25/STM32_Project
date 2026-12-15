@@ -841,48 +841,61 @@ void StartBancomat2(void *argument)
 void StartAudit(void *argument)
 {
   /* USER CODE BEGIN StartAudit */
-  /* Infinite loop */
-for(;;)
-	  { //Buton audit handler cu debounce
-	    if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
-	    {
-	    	osDelay(50);
-	      if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
-	      {
-	    	  osDelay(950); // asteapta 950ms+50 de debounce
-	    	  int t0 = osKernelGetTickCount();
+  uint32_t urmatorAudit = osKernelGetTickCount() + 1000;
+  int butonApasat = 0;
+  int cerutLog = 0;
 
-	    	  osMutexAcquire(MutexCont(0), 1000);
-	    	  osMutexAcquire(MutexCont(1), 1000);
-	    	  osMutexAcquire(MutexCont(2), 1000);
+  for(;;)
+  {
+    if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+    {
+      if (!butonApasat)
+      {
+        osDelay(50);
+        if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
+        {
+          butonApasat = 1;
+          cerutLog = 1;
+        }
+      }
+    }
+    else
 
-	    	  int delay = osKernelGetTickCount() - t0;
-	    	  int total=sold[0]+sold[1]+sold[2];
+    {
+      butonApasat = 0;
+    }
+    if ((int32_t)(osKernelGetTickCount() - urmatorAudit) >= 0)
+    {
+      urmatorAudit += 1000;
 
-	    	  osMutexRelease(MutexCont(0));
-	    	  osMutexRelease(MutexCont(1));
-	    	  osMutexRelease(MutexCont(2));
+      uint32_t t0 = osKernelGetTickCount();
 
-	    	  char msg[100];
-	    	  if (total == TOTAL_INITIAL)
-	    	  	  {
-	    	      	  snprintf(msg, sizeof(msg), "AUDIT OK %d INTARZIERE %luMS\r\n",total, (unsigned long)delay);
-	    	      }
-	    	  else
-	    	  	  {
-	    		  	  snprintf(msg, sizeof(msg), "AUDIT FAIL %d INTARZIERE %luMS\r\n",total, (unsigned long)delay);
-	    		  	  HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_SET);
-	    	  	  }
+      osMutexAcquire(MutexCont(0), osWaitForever);
+      osMutexAcquire(MutexCont(1), osWaitForever);
+      osMutexAcquire(MutexCont(2), osWaitForever);
 
-	    	  HAL_UART_Transmit(&huart2, (uint8_t*)msg, strlen(msg), 100);
+      uint32_t delay = osKernelGetTickCount() - t0;
+      int total = sold[0] + sold[1] + sold[2];
 
-	        while (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET)
-	          osDelay(10);
-	      }
-	    }
-	    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, GPIO_PIN_RESET);
-	    osDelay(10);
-	  }
+      osMutexRelease(MutexCont(0));
+      osMutexRelease(MutexCont(1));
+      osMutexRelease(MutexCont(2));
+
+      int ok = (total == TOTAL_INITIAL);
+      HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin, ok ? GPIO_PIN_RESET : GPIO_PIN_SET);
+
+      if (cerutLog)
+      {
+        char msg[100];
+        snprintf(msg, sizeof(msg), "AUDIT %s %d INTARZIERE %luMS\r\n",
+                 ok ? "OK" : "FAIL", total, (unsigned long)delay);
+        Log_Write(msg);
+        cerutLog = 0;
+      }
+    }
+
+    osDelay(10);
+  }
   /* USER CODE END StartAudit */
 }
 
